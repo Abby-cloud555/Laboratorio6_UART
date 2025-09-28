@@ -1,0 +1,131 @@
+//******************************************/
+// Universidad del Valle de Guatemala
+// BE3029 - Electronica Digital 2
+// Abby Barrios
+// 25/09/2025
+// Laboratorio 6 - UART
+//******************************************/
+
+//******************************************/
+//Librerías
+//******************************************/
+#include <Arduino.h>
+#include <stdint.h>
+#include <LiquidCrystal.h>
+
+//******************************************/
+// Definiciones
+//******************************************/
+//LCD
+#define lcd_EN 14
+#define lcd_RS 33
+#define lcd_D4 32
+#define lcd_D5 27
+#define lcd_D6 26
+#define lcd_D7 25
+
+//POTS
+#define POT1 34 //R
+#define POT2 35 //G
+#define freq 5000
+#define res_PWM 8 
+#define CH_R 0
+#define CH_G 1
+#define CH_B 2
+
+//PWM
+#define led_R 18
+#define led_G 19
+#define led_B 23
+
+//******************************************/
+// Variables y objetos
+//******************************************/
+LiquidCrystal lcd(lcd_RS, lcd_EN, lcd_D4, lcd_D5, lcd_D6, lcd_D7);
+volatile uint8_t valR = 0;
+volatile uint8_t valG = 0; 
+volatile uint8_t valB = 0; 
+
+static inline uint8_t adc12_to_u8(int raw) {
+  if (raw < 0) raw = 0;
+  if (raw > 4095) raw = 4095;
+  return (uint8_t) 
+  map(raw, 0, 4095, 0, 255);
+}
+
+// + o - 
+void handleSerialInput() {
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '+') {
+      if (valB < 255) valB++;
+      Serial.print(valB);
+    } else if (c == '-') {
+      if (valB > 0) valB--;
+      Serial.print(valB);
+    }
+  }
+}
+
+//PWM
+void setupPWM() {
+  ledcSetup(CH_R, freq, res_PWM);
+  ledcSetup(CH_G, freq, res_PWM);
+  ledcSetup(CH_B, freq, res_PWM);
+  ledcAttachPin(led_R, CH_R);
+  ledcAttachPin(led_G, CH_G);
+  ledcAttachPin(led_B, CH_B);
+}
+
+void applyPWM() {
+  ledcWrite(CH_R, valR);
+  ledcWrite(CH_G, valG);
+  ledcWrite(CH_B, valB);
+}
+
+//******************************************/
+//Configuración principal
+//******************************************/
+void setup() {
+  //UART
+  Serial.begin(115200);
+  delay(200);
+  //ADC
+  analogReadResolution(12);
+  //PWM
+  setupPWM();
+  //LCD
+  lcd.begin(16, 2);
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.setCursor(0, 1);
+  delay(700);
+}
+
+//******************************************/
+// Loop principal
+//******************************************/
+void loop() {
+  //Lee POTS y envía ADC
+  int raw1 = analogRead(POT1);
+  int raw2 = analogRead(POT2);
+  valR = adc12_to_u8(raw1);
+  valG = adc12_to_u8(raw2);
+  Serial.println("R="); Serial.println(valR);
+  Serial.println("G="); Serial.println(valG);
+  Serial.println("B=");Serial.println(valB);
+  //uart + o -
+  handleSerialInput();
+  //PWM a leds
+  applyPWM();
+  //datos a LCD
+  lcd.setCursor(0, 0);
+  char line1[17];
+  snprintf(line1, sizeof(line1), "R:%3u  G:%3u  ", valR, valG);
+  lcd.print(line1);
+  lcd.setCursor(0, 1);
+  char line2[17];
+  snprintf(line2, sizeof(line2), "B:%3u          ", valB);
+  lcd.print(line2);
+  delay(200);
+}
